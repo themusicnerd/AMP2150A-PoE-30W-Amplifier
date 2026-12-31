@@ -8,7 +8,7 @@ A Windows and Mac app for tuning loudspeakers driven by the AMP2105A_1V2 board. 
 
 - **Turn the source down before a speaker starts or restarts.** For about the first 11 seconds the board reports that it is playing at 0 dB, before any saved tuning loads. Whether that is audible has not been measured. A board with no saved tuning stays at 0 dB.
 - **Test at a low level.** Start at −30 dB and protect your speaker and your hearing.
-- **Do not rely on the limiter or compressor to protect a speaker.** The limiter behaved as expected in a listening check on one amp, but its levels have not been measured, and the compressor has not been checked on an amp.
+- **Do not rely on the limiter or compressor to protect a speaker.** Both worked in listening checks on an amp, but the levels at which they act have not been measured.
 - The automatic EQ range, the quiet-listening lift and the retry after a failed send have not been tried on a real amp either.
 - The apps are not signed. Windows and macOS both warn you the first time, as described below.
 - It has been tried on boards with the FS2105SE amplifier chip, revision FFC1, in single-output (PBTL) mode. It refuses to send a tuning to other chips.
