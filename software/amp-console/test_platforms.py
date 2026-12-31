@@ -181,6 +181,8 @@ class PtpSocketTests(unittest.TestCase):
         heard, cancel, blocked = set(), threading.Event(), []
 
         def receive(packet, _address, _at):
+            if packet not in (b'port 319', b'port 320'):
+                return   # a real clock on this network
             heard.add(packet)
             if len(heard) == 2:
                 cancel.set()

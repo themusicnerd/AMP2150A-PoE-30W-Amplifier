@@ -1,0 +1,37 @@
+name: Publish Amp Console
+
+# Press "Run workflow" to put the newest build from main on the Releases page as a test version.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version'
+        required: true
+        default: '0.1.1'
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  publish:
+    name: Publish the checked build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          run=$(gh run list --workflow amp-console.yml --branch main --commit "$GITHUB_SHA" --status success --limit 1 --json databaseId --jq '.[0].databaseId')
+          [ -n "$run" ] || { echo "Run the Amp Console workflow on main first."; exit 1; }
+          mkdir "$RUNNER_TEMP/apps" && gh run download "$run" --dir "$RUNNER_TEMP/parts"
+          find "$RUNNER_TEMP/parts" -type f -exec mv -t "$RUNNER_TEMP/apps" {} +
+          cd "$RUNNER_TEMP/apps"
+          ls -l
+          [ -f amp-console-windows.exe ] && [ -f amp-console-mac-arm64.zip ] && [ -f amp-console-mac-x86_64.zip ]
+          sha256sum * > SHA256SUMS.txt
+          gh release create "amp-console-v$VERSION" * --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
+            --title "Amp Console $VERSION (test version)" --notes-file "$GITHUB_WORKSPACE/software/amp-console/RELEASE-NOTES.md"

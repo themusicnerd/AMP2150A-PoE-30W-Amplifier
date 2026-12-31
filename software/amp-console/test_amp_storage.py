@@ -18,9 +18,27 @@ class StorageTests(unittest.TestCase):
         self.assertIn('w 68 28 f891', commands)
         for r in ('39','3a','3b'): self.assertIn(f'w 68 {r} af80', commands)
         self.assertFalse(any(c.startswith('w 68 10 ') for c in commands))
-        self.assertEqual(640, sum(c.startswith('w 68 42 ') for c in commands))
+        self.assertEqual(640 + storage.COLD_START_WORDS, sum(c.startswith('w 68 42 ') for c in commands))
         self.assertIn('w 68 46 0003', commands)
         self.assertEqual('w 68 11 0300', commands[-2])
+
+    def test_words_lost_in_a_cold_start_are_written_again(self):
+        b = Bridge()
+        ram = {n: [b.ram[base+i] for i in range(storage.COUNTS[n])] for n, base in storage.BASES.items()}
+        commands = storage.saved_commands({'registers': {f'{r:02X}': v for r, v in b.regs.items()}, 'ram': ram}).splitlines()
+        loaded, pointer, ignored = {}, 0, 131 * 3
+        for command in commands:
+            parts = command.split()
+            if parts[0] != 'w' or parts[2] not in ('46', '42', '43'): continue
+            if ignored: ignored -= 1; continue   # the chip is not listening yet
+            value = int(parts[3], 16)
+            if parts[2] == '46': pointer = value
+            else: loaded[pointer] = loaded.get(pointer, 0) | (value if parts[2] == '42' else value << 16)
+        for name, base in storage.BASES.items():
+            for i, word in enumerate(ram[name]):
+                if name == 'woofer' or not 299 <= i <= 305: self.assertEqual(word, loaded[base + i])
+        self.assertEqual('w 68 11 0300', commands[-2])
+        self.assertFalse(any(c.startswith('w 68 11 ') for c in commands[1:-2]))
 
     def test_persistent_fir_is_refused_before_capture(self):
         p = fs.default_preset(); p['fir']['left'][0] = .5

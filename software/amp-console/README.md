@@ -6,8 +6,9 @@ A Windows and Mac app for tuning loudspeakers driven by the AMP2105A_1V2 board. 
 
 **This is a test version. Do not rely on it for a show or an installation.**
 
-- **Turn the source down before a speaker starts or restarts.** For about the first 11 seconds the board reports that it is playing at 0 dB, before any saved tuning loads. Whether that is audible has not been measured. A board with no saved tuning stays at 0 dB.
-- **After a power cut, a saved tuning may load without sound.** The board can report that it is playing and pass nothing until you press **Send**. A fix is being tested.
+- **Turn the source down before a speaker starts or restarts.** A board with no saved tuning starts at 0 dB and stays there. With a saved tuning, the board also reports 0 dB for about the first 11 seconds. One amp came back at its saved level with no loud noise after a real power cut, but that is one test.
+- **After a power cut, Dante inputs 2 to 8 may stay off** until the app is opened and puts the input mix back. Dante 1 comes back by itself.
+- A tuning saved with a version before 0.1.1 can come back silent after a power cut. Use **Send and save…** once more with the new version.
 - **Test at a low level.** Start at −30 dB and protect your speaker and your hearing.
 - **Do not rely on the limiter or compressor to protect a speaker.** Both worked in listening checks on an amp, but the levels at which they act have not been measured.
 - The automatic EQ range, the quiet-listening lift and the retry after a failed send have not been tried on a real amp either.

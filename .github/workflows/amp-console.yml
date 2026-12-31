@@ -1,12 +1,9 @@
 name: Amp Console
 
-# Builds the three apps from one commit. Give a version to put them in a draft release.
+# Builds the three apps from one commit and keeps them for 14 days.
+# "Publish Amp Console" puts the newest build from main on the Releases page.
 on:
   workflow_dispatch:
-    inputs:
-      version:
-        description: 'Release version, such as 0.1.0. Leave empty to build only.'
-        default: ''
   pull_request:
     paths: ['software/amp-console/**', '.github/workflows/amp-console.yml']
 
@@ -62,6 +59,15 @@ jobs:
           open "$RUNNER_TEMP/try/Amp Console.app"
           curl -sS --retry 40 --retry-delay 1 --retry-all-errors -o "$RUNNER_TEMP/page.html" http://127.0.0.1:8730/
           grep -q '<title>' "$RUNNER_TEMP/page.html"
+      - name: Check that the app carries the licences of its packages
+        shell: bash
+        run: |
+          app=dist/amp-console-windows.exe
+          if [ "$RUNNER_OS" = macOS ]; then
+            grep -q 'Python Software Foundation' "$RUNNER_TEMP/try/Amp Console.app/Contents/Resources/THIRD-PARTY-LICENCES.txt"
+          else
+            pyi-archive_viewer -l "$app" | grep THIRD-PARTY-LICENCES.txt
+          fi
       - uses: actions/upload-artifact@v4
         with:
           name: amp-console-${{ matrix.runner }}
@@ -69,26 +75,3 @@ jobs:
             software/amp-console/dist/amp-console-*
             software/amp-console/dist/THIRD-PARTY-LICENCES-*
           retention-days: 14
-
-  draft:
-    name: Draft release
-    needs: build
-    if: github.event_name == 'workflow_dispatch' && inputs.version != ''
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    defaults:
-      run:
-        working-directory: .
-    steps:
-      - uses: actions/download-artifact@v5
-        with:
-          path: apps
-          merge-multiple: true
-      - env:
-          GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ inputs.version }}
-        run: |
-          cd apps && sha256sum * > SHA256SUMS.txt
-          gh release create "amp-console-v$VERSION" * --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
-            --draft --prerelease --title "Amp Console $VERSION (test version)" --notes "Draft"

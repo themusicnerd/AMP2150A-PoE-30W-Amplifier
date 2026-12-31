@@ -9,6 +9,9 @@ import fs2105 as fs
 from dsp_apply import LOCK, BASES, COUNTS, HARDWARE, REGISTERS, has_nonunity_fir, _save
 
 
+COLD_START_WORDS = 131   # marker, input gains and FIR: everything before the EQ
+
+
 def _path(ip, suffix):
     directory = app_data() / 'dsp-backups'
     directory.mkdir(parents=True, exist_ok=True)
@@ -66,10 +69,17 @@ def saved_commands(snapshot):
     for r in (0x39, 0x3A, 0x3B): commands.append(f'w 68 {r:02x} {regs[r]:04x}')
     for r in HARDWARE:
         if r not in (0x39, 0x3A, 0x3B): commands.append(f'w 68 {r:02x} {regs[r]:04x}')
-    for name, base in BASES.items():
-        for i, word in enumerate(snapshot['ram'][name]):
+    def coefficient(name, i):
+        word = snapshot['ram'][name][i]
+        commands.extend((f'w 68 46 {BASES[name]+i:04x}', f'w 68 42 {word & 65535:04x}', f'w 68 43 {(word >> 16) & 1023:04x}'))
+    commands.append('d 64')
+    for name in BASES:
+        for i in range(len(snapshot['ram'][name])):
             if name != 'woofer' and 299 <= i <= 305: continue
-            commands.extend((f'w 68 46 {base+i:04x}', f'w 68 42 {word & 65535:04x}', f'w 68 43 {(word >> 16) & 1023:04x}'))
+            coefficient(name, i)
+    # After a real power cut the chip lost the first words written, including the
+    # input gain, so it played silence. Write that first block again once it is awake.
+    for i in range(COLD_START_WORDS): coefficient('left', i)
     commands.extend((f'w 68 40 {regs[0x40]:04x}', f'w 68 41 {regs[0x41]:04x}', 'w 68 46 0000',
                      'w 68 0b 0000', f'w 68 11 {regs[0x11]:04x}', 'd 14'))
     return '\n'.join(commands) + '\n'
