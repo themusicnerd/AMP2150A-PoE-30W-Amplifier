@@ -1,6 +1,6 @@
 # AMP2150A PoE 30W Amplifier
 
-An independent open-source project for a compact, 3D-printable enclosure and future software for a 30 W Power over Ethernet (PoE) Dante amplifier.
+An independent open-source project for a compact, 3D-printable enclosure and the Amp Console tuning app for a 30 W Power over Ethernet (PoE) Dante amplifier.
 
 ![Assembled prototype with RJ45 port and speaker lead](enclosure/images/prototype-front.jpg)
 
@@ -9,7 +9,7 @@ An independent open-source project for a compact, 3D-printable enclosure and fut
 | Section | Status |
 | --- | --- |
 | [Enclosure design](enclosure/README.md) | Rev C prototype; CAD and printable STL files available |
-| [Software](software/README.md) | Planned; no software published yet |
+| [Software](software/README.md) | Amp Console for Windows and Mac: early test version on the [Releases page](https://github.com/themusicnerd/AMP2150A-PoE-30W-Amplifier/releases) |
 
 The design uses a two-part, screwless vented enclosure with a removable RJ45 face, internal PCB locating posts and a cable routing channel with cable-tie anchors.
 
@@ -23,4 +23,4 @@ This is an experimental design, not a certified commercial enclosure. Validate b
 
 ## Licences
 
-See [licensing](LICENSE.md). Original enclosure files are CERN-OHL-P-2.0; original future software is MIT. Contributions are welcome via issues and pull requests.
+See [licensing](LICENSE.md). Original enclosure files are CERN-OHL-P-2.0; original software is MIT. Contributions are welcome via issues and pull requests.

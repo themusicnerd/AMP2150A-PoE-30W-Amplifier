@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Phone microphone test</title>
+<link rel="icon" href="data:,">
+<style>
+:root { color-scheme: dark; --bg: #14171b; --panel: #20252c; --raised: #2b323b; --plot: #0c0f12; --grid: #232a32; --line: #353d48; --text: #eef1f5; --muted: #a5afbc; --accent: #f2a33a; --ink: #1d1304; --on: #4fd08b; --warn: #f2c14e; --bad: #ff7a70; font: 15px/1.5 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; }
+@media (prefers-color-scheme: light) { :root { color-scheme: light; --bg: #dfe3e8; --panel: #f4f6f8; --raised: #e4e8ed; --plot: #fff; --grid: #e4e8ed; --line: #bcc4ce; --text: #1a2028; --muted: #55606e; --accent: #a85b00; --ink: #fff; --on: #137a45; --warn: #8a6100; --bad: #b8281d; } }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--bg); color: var(--text); }
+main { max-width: 1040px; margin: auto; padding: 24px; display: grid; gap: 14px; }
+h1 { font-size: 22px; margin: 0; } h2 { font-size: 16px; margin: 0 0 10px; } h3 { font-size: 14px; margin: 14px 0 4px; }
+p, ol { margin: 0; } ol { padding-left: 20px; display: grid; gap: 6px; } .muted { color: var(--muted); }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 7px; padding: 18px; }
+.pair { display: grid; grid-template-columns: 260px 1fr; gap: 26px; }
+.pair img { width: 260px; height: 260px; display: block; border-radius: 6px; background: #fff; }
+.pair code { display: block; margin: 8px 0; font: 14px ui-monospace, Consolas, monospace; overflow-wrap: anywhere; }
+.phones { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 0 26px; }
+button, select { font: inherit; min-height: 34px; padding: 5px 14px; border: 1px solid var(--line); border-radius: 5px; background: var(--raised); color: inherit; }
+button { cursor: pointer; } button:disabled { opacity: .45; cursor: default; }
+button.primary { background: var(--accent); border-color: var(--accent); color: var(--ink); font-weight: 650; }
+.row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; } .row > .grow { flex: 1; }
+label { display: grid; gap: 4px; color: var(--muted); font-size: 13px; } select { width: 100%; }
+meter { width: 220px; height: 16px; }
+.dot { width: 10px; height: 10px; border-radius: 50%; background: var(--on); }
+dl { display: grid; grid-template-columns: 24px 160px 1fr; gap: 7px 6px; margin: 0; } dt { font-weight: 600; } dd { margin: 0; color: var(--muted); }
+.good { color: var(--on); } .warn { color: var(--warn); } .bad { color: var(--bad); }
+#verdict { font-size: 17px; font-weight: 650; margin-bottom: 12px; }
+canvas { display: block; width: 100%; height: 260px; margin-top: 16px; border: 1px solid var(--line); border-radius: 5px; background: var(--plot); }
+details { color: var(--muted); } summary { cursor: pointer; }
+@media (max-width: 720px) { .pair { grid-template-columns: 1fr; } dl { grid-template-columns: 24px 1fr; } dd { grid-column: 2; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>Phone microphone test</h1>
+  <p class="muted">Checks whether a phone can record a clean measurement. The sound plays from this computer's normal output, and no amplifier settings are touched.</p>
+
+  <section id="pair" class="panel pair">
+    <div>
+      <img id="qr" alt="QR code to connect a phone">
+      <code id="address"></code>
+      <label id="network-label" hidden>Network address of this computer<select id="network"></select></label>
+    </div>
+    <div>
+      <h2>Connect a phone</h2>
+      <ol>
+        <li>Put the phone on the same Wi-Fi or network as this computer.</li>
+        <li>Point the phone's camera at the code and tap the link.</li>
+        <li>The phone warns that the connection isn't private. That's expected here, because this computer made its own certificate. Check that the address matches the one under the code, then continue:</li>
+      </ol>
+      <div class="phones">
+        <div><h3>iPhone (Safari)</h3><p class="muted">Tap <b>Show Details</b>, then <b>visit this website</b>, then <b>Visit Website</b>.</p></div>
+        <div><h3>Android (Chrome)</h3><p class="muted">Tap <b>Advanced</b>, then <b>Proceed to</b> the address.</p></div>
+      </div>
+      <h3>Then, on the phone</h3>
+      <p>Tap <b>Connect microphone</b>, then <b>Allow</b>.</p>
+      <details style="margin-top:14px"><summary>The page doesn't open</summary>
+        <ol style="margin-top:8px">
+          <li>If Windows asks about network access for this program, choose <b>Allow</b>.</li>
+          <li>Turn off mobile data on the phone while testing.</li>
+          <li>Guest Wi-Fi often stops devices from reaching each other. Use the main network.</li>
+          <li>If a network address list shows under the code, try another address.</li>
+        </ol></details>
+      <p id="expired" class="warn" hidden style="margin-top:14px">This code has expired.</p>
+      <div class="row" style="margin-top:14px"><button id="new-code" type="button">New code</button></div>
+    </div>
+  </section>
+
+  <section id="connected" class="panel" hidden>
+    <div class="row"><span class="dot"></span><h2 id="name" style="margin:0"></h2><meter id="level" min="-60" max="0" value="-60"></meter><span id="level-text" class="muted"></span><span class="grow"></span><button id="disconnect" type="button">Disconnect</button></div>
+    <p class="muted" style="margin:14px 0">Set the computer to a comfortable volume and hold the phone still, about 30 cm from the speaker. The test plays two tones and a sweep, and takes about 8 seconds.</p>
+    <div class="row"><button id="run" type="button" class="primary">Run test</button><span id="progress" role="status"></span></div>
+  </section>
+
+  <section id="result" class="panel" hidden>
+    <p id="verdict"></p>
+    <dl id="checks"></dl>
+    <canvas id="plot" role="img" aria-label="Recorded frequency response"></canvas>
+    <p id="plot-note" class="muted" style="margin-top:8px">This curve is the computer's speaker, the room and the phone's microphone together.</p>
+    <div class="row" style="margin-top:12px"><button id="save" type="button">Save results…</button></div>
+  </section>
+</main>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+let state = {}, audio, signal, playing = 0, shown = null;
+async function post(path, body = {}) {
+  const response = await fetch(path, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error);
+}
+function code() {
+  const link = state.links.find(item => item.address === $("network").value) || state.links[0];
+  if ($("qr").src !== link.qr) $("qr").src = link.qr;
+  $("address").textContent = link.url;
+}
+async function play(id) {
+  playing = id;
+  const source = audio.createBufferSource();
+  source.buffer = signal; source.connect(audio.destination);
+  source.onended = () => setTimeout(() => post("/stop").catch(() => {}), 700);
+  source.start(audio.currentTime + .3);
+}
+function plot(result) {
+  const canvas = $("plot"), ratio = devicePixelRatio || 1, width = canvas.clientWidth, height = canvas.clientHeight;
+  canvas.hidden = $("plot-note").hidden = !result?.frequencies;
+  if (canvas.hidden) return;
+  canvas.width = width * ratio; canvas.height = height * ratio;
+  const c = canvas.getContext("2d"), css = getComputedStyle(document.documentElement), colour = key => css.getPropertyValue(key);
+  c.scale(ratio, ratio); c.font = "11px system-ui"; c.lineWidth = 1;
+  const x = hz => 40 + (width - 56) * Math.log(hz / 100) / Math.log(200), y = db => 14 + (height - 40) * -db / 50;
+  for (const hz of [100, 200, 500, 1000, 2000, 5000, 10000, 20000]) {
+    c.strokeStyle = colour("--grid"); c.beginPath(); c.moveTo(x(hz), 14); c.lineTo(x(hz), height - 26); c.stroke();
+    c.fillStyle = colour("--muted"); c.textAlign = "center"; c.fillText(hz < 1000 ? hz : hz / 1000 + "k", x(hz), height - 10);
+  }
+  for (let db = 0; db >= -50; db -= 10) {
+    c.strokeStyle = colour("--grid"); c.beginPath(); c.moveTo(40, y(db)); c.lineTo(width - 16, y(db)); c.stroke();
+    c.fillStyle = colour("--muted"); c.textAlign = "right"; c.fillText(db, 34, y(db) + 4);
+  }
+  c.strokeStyle = colour("--accent"); c.lineWidth = 2; c.beginPath();
+  result.frequencies.forEach((hz, i) => c.lineTo(x(hz), y(Math.max(-50, result.magnitude_db[i])))); c.stroke();
+}
+function results(result) {
+  if (result === shown?.source) return;
+  const words = {good: "This phone can record a clean measurement.", warn: "Usable, with something to check.", bad: "This recording isn't fit for measuring."};
+  const marks = {good: ["✓", "Passed"], warn: ["!", "Check"], bad: ["✕", "Failed"]};
+  shown = {source: result}; $("result").hidden = false;
+  $("verdict").textContent = words[result.verdict]; $("verdict").className = result.verdict;
+  $("checks").replaceChildren(...result.checks.flatMap(item => {
+    const mark = document.createElement("span"), term = document.createElement("dt"), text = document.createElement("dd");
+    mark.textContent = marks[item.state][0]; mark.className = item.state; mark.setAttribute("aria-label", marks[item.state][1]);
+    term.textContent = item.name; text.textContent = item.text;
+    return [mark, term, text];
+  }));
+  plot(result);
+}
+async function tick() {
+  try {
+    const next = await (await fetch("/state")).json(), before = state;
+    state = next;
+    if (JSON.stringify(before.links?.map(link => link.address)) !== JSON.stringify(next.links.map(link => link.address))) {
+      $("network").replaceChildren(...next.links.map(link => new Option(link.address, link.address)));
+      $("network-label").hidden = next.links.length < 2;
+    }
+    code();
+    $("pair").hidden = next.connected; $("connected").hidden = !next.connected; $("expired").hidden = !next.expired;
+    $("name").textContent = (next.phone.name || "Phone") + " connected";
+    $("level").value = next.level ?? -60; $("level-text").textContent = next.level == null ? "" : next.level.toFixed(0) + " dBFS";
+    const running = ["starting", "recording", "sending", "checking"].includes(next.phase);
+    $("run").disabled = running;
+    if (next.phase === "recording" && playing !== next.recording && signal) play(next.recording);
+    const words = {starting: "Starting the phone…", recording: "Playing and recording. Keep still…", sending: "Waiting for the recording…", checking: "Checking…"};
+    $("progress").textContent = words[next.phase] || (next.phase === "failed" ? next.message : "");
+    $("progress").className = next.phase === "failed" ? "bad" : "";
+    if (!next.connected && next.phase === "failed") { $("expired").hidden = false; $("expired").textContent = next.message; }
+    else $("expired").textContent = next.paired ? "The phone disconnected. Reopen its page, or make a new code." : "This code has expired.";
+    if (next.paired && !next.connected) $("expired").hidden = false;
+    if (next.result) { if (shown?.id !== next.recording) { results(next.result); shown.id = next.recording; } }
+    else { $("result").hidden = true; shown = null; }
+  } catch { $("progress").textContent = "The test program has stopped. Start it again."; $("progress").className = "bad"; $("connected").hidden = false; $("run").disabled = true; }
+  setTimeout(tick, 200);
+}
+$("run").addEventListener("click", async () => {
+  $("run").disabled = true;
+  try {
+    audio ||= new AudioContext(); await audio.resume();
+    signal ||= await audio.decodeAudioData(await (await fetch("/signal.wav")).arrayBuffer());
+    await post("/start");
+  } catch (error) { $("progress").textContent = error.message; $("progress").className = "bad"; }
+});
+for (const id of ["new-code", "disconnect"]) $(id).addEventListener("click", () => post("/new-code"));
+$("network").addEventListener("change", code);
+$("save").addEventListener("click", () => {
+  const link = document.createElement("a"), url = URL.createObjectURL(new Blob([JSON.stringify({phone: state.phone, result: state.result}, null, 2)], {type: "application/json"}));
+  link.href = url; link.download = "phone-mic-" + (state.phone.name || "phone").replace(/[^\w-]+/g, "-") + ".json"; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+});
+addEventListener("resize", () => { if (state.result) plot(state.result); });
+tick();
+</script>
+</body>
+</html>

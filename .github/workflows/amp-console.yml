@@ -1,0 +1,94 @@
+name: Amp Console
+
+# Builds the three apps from one commit. Give a version to put them in a draft release.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Release version, such as 0.1.0. Leave empty to build only.'
+        default: ''
+  pull_request:
+    paths: ['software/amp-console/**', '.github/workflows/amp-console.yml']
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: software/amp-console
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - {runner: windows-latest, name: Windows}
+          - {runner: macos-15, name: Mac Apple silicon}
+          - {runner: macos-15-intel, name: Mac Intel}
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - run: python -m pip install -q -r requirements.txt
+      - run: python -m unittest discover -p 'test_*.py'
+      - name: Build for Windows
+        if: runner.os == 'Windows'
+        run: |
+          .\build-windows.ps1
+          Move-Item dist\amp-console.exe dist\amp-console-windows.exe
+          python third_party_licences.py dist\THIRD-PARTY-LICENCES-windows.txt
+      - name: Build for Mac
+        if: runner.os == 'macOS'
+        run: |
+          ./build-mac.sh python
+          python third_party_licences.py "dist/THIRD-PARTY-LICENCES-mac-$(uname -m).txt"
+      - name: Open the Windows app and check it answers
+        if: runner.os == 'Windows'
+        run: |
+          Start-Process .\dist\amp-console-windows.exe
+          foreach ($try in 1..40) {
+            Start-Sleep 1
+            try { $page = Invoke-WebRequest http://127.0.0.1:8730/ -UseBasicParsing; break } catch { }
+          }
+          if ($page.Content -notmatch '<title>') { throw 'The app did not open.' }
+      - name: Open the Mac app and check it answers
+        if: runner.os == 'macOS'
+        run: |
+          mkdir -p "$RUNNER_TEMP/try" && ditto -x -k dist/amp-console-mac-*.zip "$RUNNER_TEMP/try"
+          open "$RUNNER_TEMP/try/Amp Console.app"
+          curl -sS --retry 40 --retry-delay 1 --retry-all-errors -o "$RUNNER_TEMP/page.html" http://127.0.0.1:8730/
+          grep -q '<title>' "$RUNNER_TEMP/page.html"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: amp-console-${{ matrix.runner }}
+          path: |
+            software/amp-console/dist/amp-console-*
+            software/amp-console/dist/THIRD-PARTY-LICENCES-*
+          retention-days: 14
+
+  draft:
+    name: Draft release
+    needs: build
+    if: github.event_name == 'workflow_dispatch' && inputs.version != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          path: apps
+          merge-multiple: true
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          cd apps && sha256sum * > SHA256SUMS.txt
+          gh release create "amp-console-v$VERSION" * --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --draft --prerelease --title "Amp Console $VERSION (test version)" --notes "Draft"

@@ -1,0 +1,330 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Amp Console</title>
+  <link rel="icon" href="/amp-console.ico">
+  <link rel="stylesheet" href="/style.css">
+  <script defer src="/dsp-graphs.js"></script>
+  <script defer src="/app.js"></script>
+  <script defer src="/device.js"></script>
+  <script defer src="/phone.js"></script>
+  <script defer src="/measure.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span><strong>Amp Console</strong></div>
+    <nav id="views" aria-label="Main sections">
+      <button type="button" data-view="tune" aria-current="page">Tune</button>
+      <button type="button" data-view="measure">Measure</button>
+      <button type="button" data-view="monitor">Speakers</button>
+      <button type="button" data-view="device">Setup</button>
+    </nav>
+    <button id="theme" type="button" class="quiet" title="Switch between dark and light"></button>
+  </header>
+
+  <div class="shell">
+    <aside class="rail" aria-label="Speakers">
+      <div class="rail-head"><h2>Speakers</h2><button id="add-speaker" type="button" class="quiet" title="Add a speaker by IP address">+ Add</button></div>
+      <ul id="speaker-list"></ul>
+      <div id="found-wrap" hidden><h3>Found on the network</h3><ul id="found-list"></ul></div>
+      <p id="discovery-note" class="hint"></p>
+    </aside>
+
+    <main>
+      <section id="empty-state" class="empty" hidden>
+        <h1>Add your first speaker</h1>
+        <p>Each amplifier board drives one speaker. Pick one from the list on the left when it appears, or add it by IP address.</p>
+        <button id="empty-add" type="button" class="primary">Add by IP address</button>
+      </section>
+
+      <div id="workspace" hidden>
+        <div class="speaker-bar" id="speaker-bar">
+          <div class="speaker-id">
+            <h1><span id="speaker-name"></span><button id="rename" type="button" class="quiet" title="Rename this speaker">Rename</button></h1>
+            <p><span id="speaker-ip"></span> <span id="speaker-state" class="chip"></span></p>
+          </div>
+          <div class="level-readout"><span>Output level</span><strong id="bar-level">–</strong></div>
+          <button id="mute" type="button" disabled>Mute</button>
+          <div class="send-group">
+            <span id="send-state" class="chip"></span>
+            <button id="send" type="button" class="primary" title="Apply now. Lost when the speaker loses power.">Send</button>
+            <button id="send-save" type="button" title="Apply now and keep it after a power cut">Send and save…</button>
+          </div>
+        </div>
+
+        <section id="view-tune" aria-label="Tune">
+          <div class="toolbar">
+            <label class="inline">Preset <select id="preset-select"></select></label>
+            <button id="preset-load" type="button">Load</button>
+            <button id="preset-save" type="button">Save as…</button>
+            <span class="divider"></span>
+            <button id="undo" type="button" disabled title="Undo (Ctrl+Z)">Undo</button>
+            <button id="redo" type="button" disabled title="Redo (Ctrl+Y)">Redo</button>
+            <span class="divider"></span>
+            <button id="copy" type="button" title="Copy this speaker's tuning">Copy</button>
+            <button id="paste" type="button" title="Paste a tuning to one or more speakers">Paste to…</button>
+            <span class="spacer"></span>
+            <label class="inline">Listen <select id="compare">
+              <option value="">Everything on</option>
+              <option value="equalizer">EQ bypassed</option>
+              <option value="fir">FIR bypassed</option>
+              <option value="mbdrc">Dynamics bypassed</option>
+              <option value="postprocessor">Limiter and clip bypassed</option>
+            </select></label>
+            <details class="menu"><summary>More</summary><div>
+              <button id="readback" type="button">Check speaker against this tuning</button>
+              <button id="read-saved" type="button">Read speaker memory…</button>
+              <hr>
+              <button id="import-xml" type="button">Import FS-TECHNO XML…</button>
+              <button type="button" data-export="json">Export tuning (.json)</button>
+              <button type="button" data-export="cfg">Export FourSemi .cfg</button>
+              <button type="button" data-export="acd">Export FourSemi .acd</button>
+              <hr>
+              <button id="preset-delete" type="button" class="danger">Delete selected preset…</button>
+            </div></details>
+            <input id="xml-file" type="file" accept=".xml,.json" hidden>
+          </div>
+
+          <div class="chain" id="chain" role="tablist" aria-label="Signal path. Select a block to edit it.">
+            <div class="cap"><small>Dante / AES67</small><strong id="cap-source">Input</strong></div>
+            <button type="button" role="tab" data-block="input" aria-controls="edit-input"><strong>Input</strong><small></small></button>
+            <button type="button" role="tab" data-block="fir" aria-controls="edit-fir"><strong>FIR</strong><small></small></button>
+            <button type="button" role="tab" data-block="eq" aria-controls="edit-eq"><strong>EQ</strong><small></small></button>
+            <button type="button" role="tab" data-block="dynamics" aria-controls="edit-dynamics"><strong>Dynamics</strong><small></small></button>
+            <button type="button" role="tab" data-block="limiter" aria-controls="edit-limiter"><strong>Limiter</strong><small></small></button>
+            <button type="button" role="tab" data-block="output" aria-controls="edit-output"><strong>Output</strong><small></small></button>
+            <button type="button" role="tab" data-block="clip" aria-controls="edit-clip"><strong>Clip</strong><small></small></button>
+            <button type="button" role="tab" data-block="speaker" aria-controls="edit-speaker"><strong>Speaker</strong><small></small></button>
+          </div>
+
+          <div class="bench" id="bench">
+            <div class="graphs">
+              <div class="panel plot" id="plot-response">
+                <div class="panel-head"><h2>Response</h2>
+                  <div class="seg" id="plot-mode" role="group" aria-label="Graph display"><button type="button" data-mode="magnitude" aria-pressed="true">Level</button><button type="button" data-mode="phase" aria-pressed="false">Phase</button><button type="button" data-mode="both" aria-pressed="false">Both</button></div>
+                </div>
+                <canvas id="response-canvas" class="interactive-plot" aria-label="Tuning response with EQ band handles"></canvas>
+                <p id="response-hint" class="hint"></p>
+              </div>
+              <div class="panel plot" id="plot-taps"><div class="panel-head"><h2>FIR taps</h2><span id="tap-readout" class="readout"></span></div>
+                <canvas id="tap-canvas" class="interactive-plot short" aria-label="FIR coefficients by tap"></canvas></div>
+              <div class="panel plot" id="plot-dynamics"><div class="panel-head"><h2>Input to output</h2><span id="dynamics-readout" class="readout"></span></div>
+                <canvas id="dynamics-canvas" class="interactive-plot" aria-label="Dynamics curve with threshold, ratio and makeup handles"></canvas>
+                <canvas id="time-canvas" class="interactive-plot time" aria-label="Attack and release handles"></canvas>
+                <p class="hint">Drag C for the compressor threshold, E for the expander threshold, R for ratio and G for makeup gain.</p></div>
+              <div class="panel plot" id="plot-clip"><div class="panel-head"><h2>Clip ceiling</h2><span id="clip-readout" class="readout"></span></div>
+                <canvas id="clip-canvas" class="interactive-plot" aria-label="Clip ceiling"></canvas></div>
+            </div>
+
+            <div class="editors" id="editors">
+              <section id="edit-input" class="panel" role="tabpanel">
+                <div class="panel-head"><h2>Input</h2></div>
+                <dl class="facts"><div><dt>Dante source</dt><dd id="source-name">Not read</dd></div></dl>
+                <div class="row"><button id="source-read" type="button">Refresh source</button></div>
+                <h3>Dante inputs</h3>
+                <p class="hint">The Dante channels this speaker receives, mixed into its one output, each with its own gain and delay. Set for each speaker: this applies straight away and is not part of a copied tuning.</p>
+                <form id="mixer-form"><div class="grid">
+                  <label>Dante inputs<select id="input-count" disabled></select></label>
+                </div>
+                <div id="input-gains"></div>
+                <div class="row"><button id="mixer-read" type="button">Read from speaker</button><button id="inputs-four" type="button" disabled>4 inputs at 0 dB</button><button id="mixer-apply" type="submit" disabled>Apply inputs</button></div>
+                <p id="mixer-sum" class="hint"></p>
+                <p id="mixer-status" class="hint" role="status"></p></form>
+                <h3>Mix level</h3>
+                <p class="hint">Level of the whole mix going into the tuning. This part is copied and sent with it.</p>
+                <div id="input-fields" class="grid"></div>
+                <details id="input-second" hidden><summary>Second chip input</summary><p class="hint">Only used by older tunings. The mix above arrives on the first input, so this one is normally muted.</p><div id="input2-fields" class="grid"></div></details>
+              </section>
+
+              <section id="edit-fir" class="panel" role="tabpanel">
+                <div class="panel-head"><h2>FIR <span class="tag">128 taps</span></h2><label class="switch"><input id="fir-on" type="checkbox"><span>On</span></label></div>
+                <div class="callout" id="fir-check-box"><strong id="fir-check-title"></strong><p id="fir-check-text"></p><button id="fir-check" type="button">Check FIR on this speaker</button></div>
+                <h3>Design a filter</h3>
+                <form id="fir-design"><div class="grid">
+                  <label>Type<select id="fir-kind"><option value="lowpass">Low-pass</option><option value="highpass">High-pass</option><option value="bandpass">Band-pass</option><option value="delay">Delay only</option></select></label>
+                  <label data-for="lowpass highpass bandpass"><span id="fir-low-label">Corner (Hz)</span><input id="fir-low" type="number" value="1000" min="20" max="22000" step="1" required></label>
+                  <label data-for="bandpass">Upper corner (Hz)<input id="fir-high" type="number" value="8000" min="20" max="22000" step="1" required></label>
+                  <label data-for="lowpass highpass bandpass">Window<select id="fir-window"><option value="hann">Hann</option><option value="blackman">Blackman</option><option value="none">None</option></select></label>
+                  <label data-for="delay">Delay (taps)<input id="fir-delay" type="number" value="32" min="0" max="127" step="1" required></label>
+                </div><div class="row"><button type="submit">Create filter</button><button id="fir-to-eq" type="button" title="Match the FIR level response using unused EQ bands">Match with EQ bands</button><button id="fir-reset" type="button">Reset to flat</button></div></form>
+                <p class="hint">For a correction filter from a real measurement, use Measure. 128 taps shape detail above about 1 kHz; use EQ below that.</p>
+                <details><summary>Coefficients</summary>
+                  <label>128 values, separated by commas, semicolons, spaces or new lines<textarea id="fir-taps" rows="6" spellcheck="false"></textarea></label>
+                  <div class="row"><button id="fir-taps-apply" type="button">Use these values</button><button id="fir-import" type="button">Import file…</button><button type="button" data-export="fir">Export .txt</button><button type="button" data-export="fir_csv">Export .csv</button></div>
+                  <label class="narrow">Design sample rate<select id="fir-rate"><option value="48000">48 kHz</option><option value="96000">96 kHz</option></select></label>
+                  <input id="fir-file" type="file" accept=".txt,.csv,.fir" hidden>
+                </details>
+              </section>
+
+              <section id="edit-eq" class="panel" role="tabpanel">
+                <div class="panel-head"><h2>EQ <span class="tag">15 bands</span></h2><button id="eq-flat" type="button">Turn all off</button></div>
+                <div class="table-wrap"><table class="eq-table"><thead><tr><th>Band</th><th>On</th><th>Type</th><th>Freq (Hz)</th><th>Gain (dB)</th><th>Q</th></tr></thead><tbody id="eq-body"></tbody></table></div>
+              </section>
+
+              <section id="edit-dynamics" class="panel" role="tabpanel">
+                <div class="panel-head"><h2>Dynamics</h2><label class="switch"><input id="dynamics-on" type="checkbox"><span>On</span></label></div>
+                <div id="crossover-fields" class="grid"></div>
+                <div class="table-wrap"><table class="drc-table"><thead><tr><th>Band</th><th>On</th><th>Threshold (dB)</th><th>Ratio</th><th>Attack (ms)</th><th>Release (ms)</th><th>Makeup (dB)</th></tr></thead><tbody id="dynamics-body"></tbody></table></div>
+                <p class="hint">1:1 is no compression. 4:1 lets 1 dB through for every 4 dB over the threshold. Type inf for ∞:1, a limiter. The chip has a hard knee only.</p>
+                <details><summary>Expander, makeup timing and band levels</summary><div id="dynamics-more"></div></details>
+              </section>
+
+              <section id="edit-limiter" class="panel" role="tabpanel">
+                <div class="panel-head"><h2>Limiter</h2><label class="switch"><input id="limiter-on" type="checkbox"><span>On</span></label></div>
+                <p class="hint">Works on the full signal after the dynamics bands. ∞:1 holds the level at the threshold.</p>
+                <div id="limiter-fields" class="grid"></div>
+                <details><summary>Expander and makeup timing</summary><div id="limiter-more" class="grid"></div></details>
+              </section>
+
+              <section id="edit-output" class="panel" role="tabpanel">
+                <div class="panel-head"><h2>Output level</h2></div>
+                <div class="big-level"><strong id="output-now">–</strong><span id="output-note"></span></div>
+                <form id="output-form"><input id="output-slider" type="range" min="-60" max="0" step="0.1875" aria-label="Output level" disabled>
+                  <div class="grid"><label>Level (dB)<input id="output-db" type="number" min="-95.8125" max="0" step="any" disabled required></label></div>
+                  <div class="row"><button id="output-apply" type="submit" class="primary" disabled>Set level</button><button id="output-safe" type="button" disabled>−30 dB test level</button></div></form>
+                <p class="hint">Changes straight away. Sending a tuning never changes this level.</p>
+                <h3>Dante outputs</h3>
+                <p class="hint">Sends this speaker's audio back to the network. <b>MIXER OUT</b> is the mix of the Dante inputs before any processing. <b>SPEAKER OUT</b> is what the speaker plays, after all processing and the output level.</p>
+                <div class="row"><button id="return-read" type="button">Read from speaker</button><button id="return-on" type="button" disabled>Turn on</button><button id="return-off" type="button" disabled>Turn off</button></div>
+                <p id="return-status" class="hint" role="status"></p>
+              </section>
+
+              <section id="edit-clip" class="panel" role="tabpanel">
+                <div class="panel-head"><h2>Clip</h2></div>
+                <p class="hint">The last stage before the speaker. Peaks above the ceiling are cut off. 0 dB leaves the signal alone.</p>
+                <div id="clip-fields" class="grid"></div>
+              </section>
+
+              <section id="edit-speaker" class="panel" role="tabpanel">
+                <div class="panel-head"><h2>Speaker <span class="tag">30 W analogue</span></h2></div>
+                <p class="hint">What the amplifier chip reports now. It updates by itself, so a very short fault can be missed.</p>
+                <dl class="facts" id="amp-facts"></dl>
+                <p class="hint">The chip reports temperature as a warning only, not in degrees. It can't measure ohms or tell whether a speaker is connected, so no fault does not mean a speaker is there.</p>
+              </section>
+            </div>
+          </div>
+        </section>
+
+        <section id="view-measure" aria-label="Measure" hidden>
+          <div class="measure-layout">
+            <div class="panel plot">
+              <div class="panel-head"><h2>Measured response</h2><div class="seg" id="measure-mode" role="group" aria-label="Graph display"><button type="button" data-mode="magnitude" aria-pressed="true">Level</button><button type="button" data-mode="phase" aria-pressed="false">Phase</button><button type="button" data-mode="both" aria-pressed="false">Both</button></div></div>
+              <canvas id="measure-canvas" class="interactive-plot tall" aria-label="Measured response"></canvas>
+              <ul class="legend"><li class="k-latest">Latest</li><li class="k-previous">Previous</li><li class="k-target">Target</li></ul>
+              <p id="live-status" class="status" role="status"></p>
+            </div>
+            <div class="steps">
+              <section class="panel"><h2><span class="step">1</span> Microphone and playback</h2>
+                <div class="grid">
+                  <label>Microphone<select id="audio-input"></select></label>
+                  <label>Mic channel<select id="audio-input-channel"></select></label>
+                  <label>Play through<select id="audio-output"></select></label>
+                  <label>Play on<select id="audio-output-channel"><option value="both">Both channels</option><option value="left">Left only</option><option value="right">Right only</option></select></label>
+                  <label id="cal-label" class="wide">Mic calibration file<input id="cal-file" type="file" accept=".txt,.cal,.csv"></label>
+                </div>
+                <p id="cal-status" class="hint"></p>
+                <div id="phone-panel" class="callout" hidden>
+                  <div id="phone-pair">
+                    <div class="pair"><div><img id="phone-qr" alt="QR code to connect a phone"><code id="phone-url"></code></div>
+                      <div><strong>Connect a phone</strong>
+                        <ol>
+                          <li>Put the phone on the same network as this computer.</li>
+                          <li>Point its camera at the code and tap the link.</li>
+                          <li>The phone warns that the connection isn't private, because this computer made its own certificate. Check the address matches, then continue.<br><b>iPhone:</b> Show Details, visit this website, Visit Website.<br><b>Android:</b> Advanced, Proceed.</li>
+                          <li>Tap <b>Connect microphone</b>, then <b>Allow</b>.</li>
+                        </ol>
+                        <label id="phone-network-label">If the page doesn't open, try another address<select id="phone-network"></select></label>
+                        <details><summary>It still doesn't open</summary><p>Turn off mobile data, don't use guest Wi-Fi, and allow Amp Console through this computer's firewall.</p></details></div></div>
+                    <p id="phone-note" class="hint" role="status"></p>
+                    <div class="row"><button id="phone-code" type="button">New code</button></div>
+                  </div>
+                  <div id="phone-on" hidden>
+                    <div class="phone-line"><i class="led play"></i><strong id="phone-name"></strong><meter id="phone-level" min="-60" max="0" value="-60" aria-label="Phone microphone level"></meter><output id="phone-db"></output><button id="phone-off" type="button">Disconnect</button></div>
+                    <p>Point the bottom edge of the phone at the speaker and keep it still.</p>
+                    <p id="phone-match-status"></p>
+                    <div class="row"><button id="phone-match" type="button">Match to previous sweep</button><button id="phone-unmatch" type="button">Remove match</button></div>
+                  </div>
+                </div>
+                <div id="source-panel" class="callout" hidden>
+                  <strong id="source-title"></strong><p id="source-text" role="status"></p>
+                  <div class="row"><button id="source-toggle" type="button">Start network source</button></div>
+                </div>
+                <div class="row"><button id="audio-tone" type="button">Play test tone</button><button id="audio-refresh" type="button">Refresh devices</button><button id="dvs-open" type="button">Open Dante Virtual Soundcard</button></div>
+                <p id="dvs-status" class="hint"></p>
+                <details id="aes67-fields"><summary>Direct AES67 settings</summary><div class="grid">
+                  <label>Multicast address<input id="aes67-ip" value="239.69.83.67" spellcheck="false"></label>
+                  <label>UDP port<input id="aes67-port" type="number" value="5004" min="1" max="65535"></label>
+                  <label>This computer's LAN address<input id="aes67-interface" placeholder="Automatic" spellcheck="false"></label></div>
+                  </details>
+              </section>
+              <section class="panel"><h2><span class="step">2</span> Sweep</h2>
+                <div class="grid"><label>Playback level (dBFS)<input id="audio-level" type="number" value="-12" min="-60" max="0" step="1"></label>
+                  <label>Length (s)<input id="audio-duration" type="number" value="3" min="1" max="20" step="0.5"></label></div>
+                <details><summary>Sweep options</summary><div class="grid">
+                  <label>Start (Hz)<input id="audio-start-hz" type="number" value="20" min="5" max="20000"></label>
+                  <label>End (Hz)<input id="audio-end-hz" type="number" value="20000" min="100" max="24000"></label>
+                  <label>Sample rate<select id="audio-rate"><option value="48000">48 kHz</option><option value="44100">44.1 kHz</option><option value="96000">96 kHz</option></select></label>
+                  <label>Pre-roll (ms)<input id="audio-preroll" type="number" value="150" min="20" max="2000" step="10"></label>
+                  <label>Record tail (ms)<input id="audio-tail" type="number" value="600" min="100" max="5000" step="50"></label></div></details>
+                <div class="row"><button id="measure-run" type="button" class="primary">Run sweep</button><button id="measure-import" type="button">Use a WAV or CSV file…</button><input id="measure-file" type="file" accept=".wav,.csv" hidden></div>
+              </section>
+              <section class="panel"><h2><span class="step">3</span> Correct</h2>
+                <div class="grid"><label>Target curve<select id="target"></select></label>
+                  <label>Correct above (Hz)<input data-fit="min_hz" type="number" value="350" min="20" max="20000"></label>
+                  <label>Correct below (Hz)<input data-fit="max_hz" type="number" value="16000" min="100" max="20000"></label>
+                  <label>Most boost (dB)<input data-fit="max_boost_db" type="number" value="6" min="0" max="12" step="0.5"></label></div>
+                <p class="hint">The EQ correction fades out within half an octave of these two limits. Set the lower one to where the speaker's own bass drops away on the graph, or drag the two markers.</p>
+                <details><summary>Fit options and target files</summary><div class="grid">
+                  <label>Most cut (dB)<input data-fit="max_cut_db" type="number" value="12" min="0" max="24" step="0.5"></label>
+                  <label>Gate (ms)<input data-fit="gate_ms" type="number" value="10" min="1" max="100" step="0.5"></label>
+                  <label>FIR centre tap<input data-fit="center_tap" type="number" value="32" min="0" max="127"></label>
+                  <label>Tilt (dB/octave)<input data-fit="tilt_db_per_oct" type="number" value="0" min="-6" max="6" step="0.1"></label></div>
+                  <div class="row"><button id="target-import" type="button">Import target CSV…</button><button id="target-export" type="button">Export target CSV</button><input id="target-file" type="file" accept=".csv,.txt" hidden></div></details>
+                <div class="row"><button id="refit" type="button" disabled>Recalculate</button><button id="use-eq" type="button" disabled>Use as EQ</button><button id="use-fir" type="button" disabled>Use as FIR</button><button id="send-measure" type="button" disabled>Send and measure again</button></div>
+                <p id="fit-status" class="hint" role="status"></p>
+              </section>
+              <section class="panel"><div class="panel-head"><h2>Quiet listening</h2><label class="switch"><input id="lift-on" type="checkbox"><span>On</span></label></div>
+                <p class="hint">Lifts the bass for listening at low level, on top of any correction. Below the lowest bass it rolls off, so a small speaker isn't pushed. Switch it off for louder use.</p>
+                <div class="grid"><label>Bass lift (dB)<input id="lift-db" type="number" value="4" min="1" max="6" step="0.5"></label>
+                  <label>Lowest bass (Hz)<input id="lift-hz" type="number" value="80" min="40" max="250"></label></div>
+                <p id="lift-status" class="hint" role="status"></p>
+              </section>
+              <section class="panel"><details id="test-music"><summary><h2>Test music from this computer</h2></summary>
+                <p id="music-hint" class="hint">Sends what this computer is playing as a mono AES67 source called “Amplifier Console - Test Source”.</p>
+                <div class="grid"><label>Capture from<select id="music-device"></select></label><label>Send level (dB)<input id="music-level" type="number" value="-18" min="-60" max="0"></label></div>
+                <div class="meters"><label>Left in<meter id="m-input-left" min="-60" max="0" value="-60"></meter><output></output></label><label>Right in<meter id="m-input-right" min="-60" max="0" value="-60"></meter><output></output></label><label>Sent<meter id="m-send" min="-60" max="0" value="-60"></meter><output></output></label></div>
+                <div class="row"><button id="music-start" type="button" disabled>Start</button><button id="music-stop" type="button" disabled>Stop</button><button id="route-save" type="button">Remember current Dante source</button><button id="route-restore" type="button">Restore Dante source</button></div>
+                <p id="music-status" class="hint" role="status"></p><p id="route-status" class="hint" role="status"></p></details></section>
+            </div>
+          </div>
+        </section>
+
+        <section id="view-monitor" aria-label="Speakers" hidden>
+          <div class="panel"><div class="panel-head"><h2>All speakers</h2><div class="row"><button id="monitor-paste" type="button">Paste tuning to speakers…</button><button id="mute-all" type="button">Mute all</button></div></div>
+            <div class="table-wrap"><table class="monitor"><thead><tr><th>Speaker</th><th>Status</th><th>Output</th><th>Clock</th><th>Tuning</th><th>Actions</th></tr></thead><tbody id="monitor-body"></tbody></table></div>
+            <p class="hint">Updates every few seconds. This board does not report audio level or gain reduction, so there are no live signal meters.</p>
+          </div>
+        </section>
+
+        <section id="view-device" aria-label="Setup" hidden>
+          <div class="panel"><div class="panel-head"><h2>Board setup</h2>
+            <div class="seg" id="device-tabs" role="group" aria-label="Setup sections"><button type="button" data-section="audio" aria-pressed="true">Audio format</button><button type="button" data-section="network" aria-pressed="false">Network</button><button type="button" data-section="aes67" aria-pressed="false">Dolby / PTP</button><button type="button" data-section="dsp" aria-pressed="false">Hardware</button></div></div>
+            <p id="device-intro" class="hint"></p>
+            <details id="login-box"><summary>Board web login</summary><form id="login" class="grid" autocomplete="off"><label>Username<input name="username" value="root" maxlength="16" required></label><label>Password<input name="password" type="password" value="root" maxlength="16" required></label></form><p class="hint">Kept only while the app is open.</p></details>
+            <form id="device-form"><div id="device-fields" class="grid"></div>
+              <div class="row"><button id="device-read" type="button">Read from board</button><button id="device-mono" type="button" hidden>Use 1 receive, 0 transmit</button><button id="device-apply" type="submit" class="primary" disabled>Apply changes</button></div></form>
+            <dl id="hardware" class="facts" hidden></dl>
+            <p id="device-status" class="status" role="status"></p>
+          </div>
+          <div class="panel"><h2>Remove speaker</h2><p class="hint">Takes this speaker and its tuning out of the console. The speaker itself keeps playing as it is.</p><button id="remove-speaker" type="button" class="danger">Remove from console…</button></div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <dialog id="dialog"><form method="dialog"><h2></h2><div class="dialog-body"></div><p class="dialog-error" role="alert"></p><div class="row end"></div></form></dialog>
+  <div id="toasts" role="status" aria-live="polite"></div>
+</body>
+</html>

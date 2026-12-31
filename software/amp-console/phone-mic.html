@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Phone microphone</title>
+<link rel="icon" href="data:,">
+<style>
+:root { color-scheme: dark; --bg: #14171b; --panel: #20252c; --line: #353d48; --text: #eef1f5; --muted: #a5afbc; --accent: #f2a33a; --ink: #1d1304; --on: #4fd08b; --bad: #ff7a70; font: 17px/1.45 system-ui, sans-serif; }
+@media (prefers-color-scheme: light) { :root { color-scheme: light; --bg: #dfe3e8; --panel: #f4f6f8; --line: #bcc4ce; --text: #1a2028; --muted: #55606e; --accent: #a85b00; --ink: #fff; --on: #137a45; --bad: #b8281d; } }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; min-height: 100vh; min-height: 100dvh; background: var(--bg); color: var(--text); display: grid; align-content: center; gap: 20px; padding: 24px max(20px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left)); }
+main { width: 100%; max-width: 440px; margin: auto; display: grid; gap: 18px; }
+h1 { font-size: 24px; line-height: 1.2; margin: 0; }
+p { margin: 0; color: var(--muted); }
+button { font: inherit; font-weight: 650; min-height: 56px; border: 0; border-radius: 8px; background: var(--accent); color: var(--ink); }
+button:disabled { opacity: .5; }
+.meter { height: 18px; border-radius: 4px; background: var(--panel); border: 1px solid var(--line); overflow: hidden; }
+.meter i { display: block; height: 100%; width: 100%; background: var(--on); transform: scaleX(0); transform-origin: left; }
+#state { font-size: 19px; font-weight: 600; color: var(--text); }
+#problem { color: var(--bad); }
+</style>
+</head>
+<body>
+<main>
+  <h1>Phone microphone</h1>
+  <p id="intro">This phone will send sound to Amp Console on your computer while this page is open.</p>
+  <button id="connect" type="button">Connect microphone</button>
+  <p id="state" role="status" hidden></p>
+  <div id="meter" class="meter" hidden><i></i></div>
+  <p id="keep" hidden>Keep this page open and the screen on. Point the bottom edge of the phone at the speaker.</p>
+  <p id="problem" role="alert"></p>
+</main>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const code = location.hash.slice(1);
+let phone;
+// Kept on this phone, so the computer recognises it and its saved match.
+try { phone = localStorage.phone ||= Array.from(crypto.getRandomValues(new Uint8Array(12)), b => b.toString(16).padStart(2, "0")).join(""); }
+catch { phone = "phone-" + Math.random().toString(36).slice(2) + Date.now(); }
+let context, stream, wake, connected = false, timer;
+let recording = 0, chunks = [], gaps = 0, peak = 0, problem = "", busy = false;
+
+// Runs in the audio thread. A jump in currentFrame means the phone lost sound.
+const worklet = `registerProcessor("tap", class extends AudioWorkletProcessor {
+  constructor() { super(); this.data = new Float32Array(4096); this.used = 0; this.lost = 0; this.next = -1; }
+  process(inputs) {
+    const input = inputs[0][0], count = input ? input.length : 128;
+    if (this.next >= 0 && currentFrame > this.next) this.lost += currentFrame - this.next;
+    this.next = currentFrame + count;
+    if (this.used + count > this.data.length) {
+      const out = this.data.slice(0, this.used);
+      this.port.postMessage({samples: out, lost: this.lost}, [out.buffer]); this.used = 0; this.lost = 0;
+    }
+    if (input) this.data.set(input, this.used); else this.data.fill(0, this.used, this.used + count);
+    this.used += count;
+    return true;
+  }
+});`;
+
+function show(text) { $("state").textContent = text; }
+function fail(text) {
+  connected = false; clearTimeout(timer); stream?.getTracks().forEach(track => track.stop()); context?.close().catch(() => {}); wake?.release().catch(() => {});
+  stream = context = wake = undefined; recording = 0; chunks = []; busy = false;
+  $("problem").textContent = text; $("state").hidden = $("meter").hidden = $("keep").hidden = true;
+  $("connect").hidden = false; $("connect").disabled = false; $("connect").textContent = "Try again";
+}
+async function send(path, body) {
+  const raw = body instanceof ArrayBuffer;
+  const response = await fetch(path, {method: "POST", cache: "no-store", body: raw ? body : JSON.stringify(body),
+    headers: {"X-Code": code, "X-Phone": phone, "Content-Type": raw ? "application/octet-stream" : "application/json"}});
+  const data = await response.json();
+  if (!response.ok) throw Object.assign(new Error(data.error), {status: response.status});
+  return data;
+}
+async function stayAwake() { try { wake = await navigator.wakeLock?.request("screen"); } catch { /* the page says to keep the screen on */ } }
+function name() {
+  const agent = navigator.userAgent, android = agent.match(/Android[^;)]*; ([^;)]+)/);
+  return /iPhone/.test(agent) ? "iPhone" : /iPad/.test(agent) ? "iPad" : android ? (android[1] === "K" ? "Android phone" : android[1].replace(/ Build.*/, "")) : "Phone";
+}
+
+async function connect() {
+  $("problem").textContent = "";
+  if (!code) return fail("Scan the QR code on the computer to open this page.");
+  if (!navigator.mediaDevices?.getUserMedia) return fail("This browser won't open the microphone here. Open the link in Safari on iPhone or Chrome on Android.");
+  $("connect").disabled = true;
+  // Made inside the tap, or iPhones leave it paused.
+  context = new (window.AudioContext || window.webkitAudioContext)();
+  context.resume().catch(() => {});
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({audio: {echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1}});
+  } catch (error) {
+    if (error.name === "NotAllowedError") return fail("The microphone is blocked. Allow it for this page in the browser's site settings, then try again.");
+    if (error.name === "NotFoundError") return fail("No microphone was found on this device.");
+    return fail("The microphone could not be opened. Close other apps that use it, then try again.");
+  }
+  try {
+    const track = stream.getAudioTracks()[0];
+    const url = URL.createObjectURL(new Blob([worklet], {type: "text/javascript"}));
+    await context.audioWorklet.addModule(url); URL.revokeObjectURL(url);
+    const tap = new AudioWorkletNode(context, "tap"), mute = context.createGain();
+    mute.gain.value = 0;
+    context.createMediaStreamSource(stream).connect(tap); tap.connect(mute).connect(context.destination);
+    tap.port.onmessage = ({data}) => {
+      for (const value of data.samples) peak = Math.max(peak, Math.abs(value));
+      if (recording && !busy) { chunks.push(data.samples); gaps += data.lost; }
+    };
+    track.onended = () => { if (connected) fail("The phone stopped the microphone. Connect it again."); };
+    track.onmute = () => { problem = "Something else took over the phone's microphone."; };
+    await context.resume();
+    await send("/hello", {name: name(), browser: navigator.userAgent, settings: {...track.getSettings(), contextRate: context.sampleRate}});
+  } catch (error) { return fail(error.status ? error.message : "The computer can't be reached. Check that this phone is on the same Wi-Fi."); }
+  connected = true; stayAwake();
+  $("connect").hidden = $("intro").hidden = true; $("state").hidden = $("meter").hidden = $("keep").hidden = false;
+  show("Connected"); poll(0);
+}
+
+async function upload(id) {
+  busy = true; show("Sending the recording…");
+  const samples = new Float32Array(chunks.reduce((sum, chunk) => sum + chunk.length, 0));
+  let used = 0;
+  for (const chunk of chunks) { samples.set(chunk, used); used += chunk.length; }
+  chunks = [];
+  try { await send("/recording?id=" + id + "&rate=" + Math.round(context.sampleRate) + "&gaps=" + gaps, samples.buffer); show("Sent. The result is on the computer."); }
+  catch (error) { problem = error.status ? error.message : "The recording could not be sent."; show("Connected"); }
+  recording = 0; busy = false;
+}
+
+async function poll(missed) {
+  const level = peak > 0 ? 20 * Math.log10(peak) : null; peak = 0;
+  $("meter").firstElementChild.style.transform = "scaleX(" + Math.max(0, Math.min(1, ((level ?? -60) + 60) / 60)) + ")";
+  if (context && context.state !== "running" && recording) problem = "The phone paused the microphone.";
+  // Only say "recording" once sound has actually arrived.
+  const reported = problem; problem = "";
+  try {
+    const next = await send("/status", {level, recording: chunks.length ? recording : 0, problem: reported});
+    missed = 0;
+    if (!connected) return;
+    if (next.command === "record" && next.id !== recording && !busy) { recording = next.id; chunks = []; gaps = 0; show("Recording. Keep still…"); }
+    else if (next.command === "send" && next.id === recording && !busy) upload(next.id);
+    else if (next.command === "cancel" && recording && !busy) { recording = 0; chunks = []; show("Connected"); }
+  } catch (error) {
+    if (!connected) return;
+    if (error.status === 403) return fail(error.message);
+    if (++missed > 10) return fail("The computer can't be reached. Check the Wi-Fi, then try again.");
+  }
+  timer = setTimeout(poll, 200, missed);
+}
+document.addEventListener("visibilitychange", () => {
+  if (!connected) return;
+  if (document.visibilityState === "visible") { stayAwake(); context?.resume().catch(() => {}); }
+  else if (recording) problem = "The phone left the page while recording.";
+});
+$("connect").addEventListener("click", connect);
+</script>
+</body>
+</html>
