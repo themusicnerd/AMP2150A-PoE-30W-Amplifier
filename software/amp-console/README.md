@@ -2,6 +2,8 @@
 
 A Windows and Mac app for tuning loudspeakers driven by the AMP2105A_1V2 board. Each board takes one Dante or AES67 feed and drives one speaker with up to 30 W, so the app works in speakers: one name, one signal path and one output level for each.
 
+![The Tune screen](../images/tune.png)
+
 ## Before you start
 
 **This is a test version. Do not rely on it for a show or an installation.**
@@ -48,6 +50,8 @@ macOS can ask for these again after an update.
 | **Measure** | Sweep the speaker with a measurement microphone or a phone and turn the result into EQ. |
 | **Speakers** | Every speaker in one table: status, output level, clock, faults and whether its tuning is up to date. |
 | **Setup** | Board settings: audio format, network, Dolby / PTP, and hardware details. |
+
+![The Measure screen](../images/measure.png)
 
 Speakers that announce themselves appear under **Found on the network**. You can add others by IP address.
 
